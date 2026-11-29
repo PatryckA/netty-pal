@@ -552,7 +552,10 @@ Status: agreed with the owner on 2026-09-27. Nothing built yet.
   stats, share picture and text, player page) and it's left out of the season's Shooting %.
   Game stats explains why and how to add misses; the full-time panel reminds the scorer. A
   Coach/Manager can tap **Every shot really went in** (game field `noMisses`, with Undo).
-  Game stats' column is now also called **Shooting %** (was Accuracy). The court-time-by-position grid is for
+  Game stats' column is now also called **Shooting %** (was Accuracy).
+- **Court time by position** (Season Stats) has an **Avg/game** column after Total: minutes
+  per game the player was available for (same as Avg mins in the Players table). The table
+  is a little more compact so it fits a phone screen (added 2026-11-29). The court-time-by-position grid is for
   Coach/Managers and Scorers (everyone can see one player's positions on their page).
 - **Scoring screen**: End period is at the top right (two taps), away from Goal/Miss; Pause is
   bigger. Game stats shows the other team's shooting by position only when there's more than one.

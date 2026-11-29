@@ -948,6 +948,9 @@ table.fair{border-collapse:collapse; width:100%; font-size:0.84rem; font-variant
 .fair thead th{border-top:none; font-family:var(--font-display); font-size:0.95rem; font-weight:700;}
 .fair th:first-child,.fair td:first-child{text-align:left; position:sticky; left:0; background:var(--surface); white-space:nowrap; padding-left:0.8rem; font-weight:600;}
 /* Long names (e.g. team names) wrap rather than widen the table. */
+.pos-table th,.pos-table td{padding:0.45rem 0.12rem; font-size:0.85rem;}
+.pos-table th:first-child,.pos-table td:first-child{padding-left:0.5rem; min-width:4.5rem;}
+.pos-table thead th:last-child,.pos-table td:last-child{padding-right:0.4rem;}
 .fair td:first-child{white-space:normal; overflow-wrap:anywhere; min-width:5.5rem; max-width:9.5rem; line-height:1.25;}
 .fair td.total{font-weight:800;}
 .fair td.this{font-weight:800; color:var(--accent);}
@@ -4759,7 +4762,10 @@ function wholeMins(ms){ return String(Math.round((ms || 0) / 60000)); }
 
 // Court time table: minutes per position for each player, plus a total.
 // fmt turns milliseconds into what's shown in each cell.
-function courtTimeTable(rows, fmt, playingIds){
+// opts.avg: add "Avg per game" after the total (season: minutes per game
+// the player was available for, as in the Players table).
+function courtTimeTable(rows, fmt, playingIds, opts){
+  const avg = !!(opts && opts.avg);
   const max = Math.max(1, ...rows.flatMap(r => POSITIONS.map(pos => r.pos[pos] || 0)));
   const body = rows.map(r => `<tr class="${playingIds && playingIds.has(r.id) && !r.ms ? 'no-time' : ''} ${followRow(r.id)}">
       <td>${pnameHtml(r.id)}${r.adjusted ? ' <span class="adj-tag" title="Adjusted by a Coach/Manager">adjusted</span>' : ''}</td>
@@ -4769,11 +4775,12 @@ function courtTimeTable(rows, fmt, playingIds){
         return `<td ${shade}>${v ? fmt(v) : '·'}</td>`;
       }).join('')}
       <td class="total">${r.ms ? fmt(r.ms) : '0'}</td>
+      ${avg ? `<td class="total">${r.avail ? wholeMins(r.ms / r.avail) : '·'}</td>` : ''}
     </tr>`).join('');
-  return `<div class="fair-wrap"><table class="fair">
+  return `<div class="fair-wrap"><table class="fair ${avg ? 'pos-table' : ''}">
       <caption>Times in minutes</caption>
-      <thead><tr><th scope="col">Player</th>${POSITIONS.map(pos => `<th scope="col">${pos}</th>`).join('')}<th scope="col">Total mins</th></tr></thead>
-      <tbody>${body || `<tr><td colspan="${POSITIONS.length + 2}">Nobody has been on court yet.</td></tr>`}</tbody>
+      <thead><tr><th scope="col">Player</th>${POSITIONS.map(pos => `<th scope="col">${pos}</th>`).join('')}<th scope="col">${avg ? 'Total' : 'Total mins'}</th>${avg ? '<th scope="col">Avg/<br>game</th>' : ''}</tr></thead>
+      <tbody>${body || `<tr><td colspan="${POSITIONS.length + (avg ? 3 : 2)}">Nobody has been on court yet.</td></tr>`}</tbody>
     </table></div>`;
 }
 
@@ -5541,8 +5548,8 @@ function renderSeasonStatsTab(){
   // The full position grid is for the people planning lineups. Everyone
   // can see one player's positions on their page.
   const court = isStaff() ? `<h3 class="subhead">Court time by position</h3>
-    ${courtTimeTable(list, minsText)}
-    <p class="hint">Total minutes in each position this season. Darker means more.</p>` : '';
+    ${courtTimeTable(list, minsText, null, { avg:true })}
+    <p class="hint">Total minutes in each position this season. Darker means more. Avg/game is minutes per game they were available for.</p>` : '';
 
   // Extra stats tracked in any game this season. Each counts only the games
   // that tracked it.
