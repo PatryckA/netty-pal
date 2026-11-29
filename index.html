@@ -5495,7 +5495,7 @@ function renderSeasonStatsTab(){
   // so a player left on the bench shows up with an average of 0.
   const list = Object.values(players).filter(p => p.ms || p.goal + p.miss || p.avail)
     .sort((a, b) => playerName(a.id).localeCompare(playerName(b.id)));
-  // Player, Mins and Goals to start with; "All columns" adds the rest.
+  // Player, Mins, Goals and Shooting % to start with; "All columns" adds the rest.
   // Tap a heading to sort, or a name for that player's page.
   const all = !!UI.statsAllCols;
   const sort = UI.statsSort || { key:'name', dir:1 };
@@ -5509,7 +5509,7 @@ function renderSeasonStatsTab(){
   });
   const th = (key, label) => `<th scope="col" aria-sort="${sort.key === key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sort-btn" data-action="stats-sort" data-key="${key}">${label}${sort.key === key ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
   const cols = [['mins', 'Mins', p => minsText(p.ms)], ...(all ? [['games', 'Games', p => p.games], ['avg', 'Avg mins', p => p.avail ? wholeMins(p.ms / p.avail) : '·']] : []),
-    ['goals', 'Goals', p => p.goal || '·'], ...(all && missGames ? [['acc', 'Accuracy', p => pctText(p.goalM, p.goalM + p.miss)]] : [])];
+    ['goals', 'Goals', p => p.goal || '·'], ...(missGames ? [['acc', 'Shooting %', p => pctText(p.goalM, p.goalM + p.miss)]] : [])];
   const playerTable = `<h3 class="subhead">Players</h3>
     <div class="fair-wrap"><table class="fair stats-table players-table">
       <thead><tr>${th('name', 'Player')}${cols.map(([k, l]) => th(k, l)).join('')}</tr></thead>
@@ -5517,7 +5517,8 @@ function renderSeasonStatsTab(){
     </table></div>
     <div class="table-foot"><button class="btn ghost small" data-action="stats-cols" aria-pressed="${all}">${all ? 'Fewer columns' : 'All columns'}</button>
       <span class="hint">Tap a name for that player's games and positions.</span></div>
-    ${all ? `<p class="hint">Games counts games where they got on court. Avg mins divides their court time by the games they were available for, so games they missed don't pull it down, but games on the bench do.${missGames && missGames < finished.length ? ' Accuracy only counts games where misses were tracked.' : ''}</p>` : ''}`;
+    ${all ? `<p class="hint">Games counts games where they got on court. Avg mins divides their court time by the games they were available for, so games they missed don't pull it down, but games on the bench do.</p>` : ''}
+    ${missGames && missGames < finished.length ? '<p class="hint">Shooting % only counts games where misses were tracked.</p>' : ''}`;
 
   // The full position grid is for the people planning lineups. Everyone
   // can see one player's positions on their page.

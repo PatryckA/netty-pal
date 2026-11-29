@@ -544,8 +544,9 @@ Status: agreed with the owner on 2026-09-27. Nothing built yet.
   minutes, average, goals, accuracy, positions played, game by game). **Follow** saves them on
   that phone for that season (`localStorage` `nettyPalFollow`); they're starred and highlighted
   in lineups and stats, with a card at the top of Season Stats. Awards are never shown there.
-- **Season Stats players table**: Player, Mins and Goals to start with, **All columns** for
-  Games, Avg mins and Accuracy; tap a heading to sort. The court-time-by-position grid is for
+- **Season Stats players table**: Player, Mins, Goals and **Shooting %** (when misses are
+  tracked; shown all the time since 2026-11-29), **All columns** adds Games and Avg mins;
+  tap a heading to sort. The court-time-by-position grid is for
   Coach/Managers and Scorers (everyone can see one player's positions on their page).
 - **Scoring screen**: End period is at the top right (two taps), away from Goal/Miss; Pause is
   bigger. Game stats shows the other team's shooting by position only when there's more than one.
