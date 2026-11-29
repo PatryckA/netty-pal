@@ -756,6 +756,7 @@ button.cp-mark{cursor:pointer;}
 
 /* Scoring modes and position tiles */
 .mode-row{display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.3rem;}
+.miss-note{margin-top:0.6rem;}
 .time-up-banner{position:sticky; top:0.5rem; z-index:5; margin:0.4rem 0 0.7rem; padding:0.8rem 0.9rem; border-radius:var(--r); background:var(--pop); color:var(--pop-ink); text-align:center; box-shadow:0 4px 14px var(--shadow); animation:tub-pulse 1.2s ease-in-out infinite alternate;}
 .time-up-banner p{margin:0.3rem 0; font-size:0.92rem;}
 .tub-title{font-family:var(--font-display); font-size:1.5rem; font-weight:800; text-transform:uppercase;}
@@ -947,6 +948,10 @@ table.fair{border-collapse:collapse; width:100%; font-size:0.84rem; font-variant
 .fair thead th{border-top:none; font-family:var(--font-display); font-size:0.95rem; font-weight:700;}
 .fair th:first-child,.fair td:first-child{text-align:left; position:sticky; left:0; background:var(--surface); white-space:nowrap; padding-left:0.8rem; font-weight:600;}
 /* Long names (e.g. team names) wrap rather than widen the table. */
+.avail-h span{font-size:0.8rem; font-weight:700;}
+.pos-table th,.pos-table td{padding:0.45rem 0.12rem; font-size:0.85rem;}
+.pos-table th:first-child,.pos-table td:first-child{padding-left:0.5rem; min-width:4.5rem;}
+.pos-table thead th:last-child,.pos-table td:last-child{padding-right:0.4rem;}
 .fair td:first-child{white-space:normal; overflow-wrap:anywhere; min-width:5.5rem; max-width:9.5rem; line-height:1.25;}
 .fair td.total{font-weight:800;}
 .fair td.this{font-weight:800; color:var(--accent);}
@@ -1456,7 +1461,12 @@ function computeGame(g, events){
   // Extra stats only count if this game tracks them (older games may hold
   // stats from before they were optional). A feed counts while its goal stands.
   const usOn = new Set(usExtras(g)), themOn = new Set(themExtras(g));
-  const missOn = res.missOn = tracksMiss(g);
+  // A game that tracks misses but has none recorded (for either team) most
+  // likely had a scorer who forgot them, so it doesn't claim 100% shooting:
+  // misses count as "not recorded" unless a Coach/Manager confirmed none.
+  const anyMiss = evs.some(e => e.type === 'miss' || e.type === 'oppMiss');
+  const missOn = res.missOn = tracksMiss(g) && (anyMiss || !!g.noMisses);
+  res.missUnrecorded = tracksMiss(g) && !missOn;
   const goals = new Set(evs.filter(e => e.type === 'goal').map(e => e.id));
   res.oppStats = {};
   for (let p = 1; p <= n; p++){
@@ -4103,6 +4113,7 @@ function renderLiveTab(g){
     }
     if (canFix) body += `<div class="panel">
         <p style="margin:0 0 0.6rem">Check the timeline below and fix any mistakes, then finalise to lock the game.</p>
+        ${st.missUnrecorded && !isPractice(g) ? '<p class="hint" style="margin:0 0 0.6rem"><b>No misses were recorded.</b> If there were any, add them with Add a missed stat below, so Shooting % is right.</p>' : ''}
         <button class="btn go" data-action="finalise-game" ${UI.busy ? 'disabled' : ''}>Finalise game</button>
       </div>`;
     if (canRedo(g)) body += `<div class="panel"><p style="margin:0 0 0.5rem">Nobody scored properly? Re-enter the goals and who played where from memory.</p>
@@ -4752,7 +4763,10 @@ function wholeMins(ms){ return String(Math.round((ms || 0) / 60000)); }
 
 // Court time table: minutes per position for each player, plus a total.
 // fmt turns milliseconds into what's shown in each cell.
-function courtTimeTable(rows, fmt, playingIds){
+// opts.avg: add "Avg per game" after the total (season: minutes per game
+// the player was available for, as in the Players table).
+function courtTimeTable(rows, fmt, playingIds, opts){
+  const avg = !!(opts && opts.avg);
   const max = Math.max(1, ...rows.flatMap(r => POSITIONS.map(pos => r.pos[pos] || 0)));
   const body = rows.map(r => `<tr class="${playingIds && playingIds.has(r.id) && !r.ms ? 'no-time' : ''} ${followRow(r.id)}">
       <td>${pnameHtml(r.id)}${r.adjusted ? ' <span class="adj-tag" title="Adjusted by a Coach/Manager">adjusted</span>' : ''}</td>
@@ -4762,11 +4776,12 @@ function courtTimeTable(rows, fmt, playingIds){
         return `<td ${shade}>${v ? fmt(v) : '·'}</td>`;
       }).join('')}
       <td class="total">${r.ms ? fmt(r.ms) : '0'}</td>
+      ${avg ? `<td class="total">${r.avail ? wholeMins(r.ms / r.avail) : '·'}</td>` : ''}
     </tr>`).join('');
-  return `<div class="fair-wrap"><table class="fair">
+  return `<div class="fair-wrap"><table class="fair ${avg ? 'pos-table' : ''}">
       <caption>Times in minutes</caption>
-      <thead><tr><th scope="col">Player</th>${POSITIONS.map(pos => `<th scope="col">${pos}</th>`).join('')}<th scope="col">Total mins</th></tr></thead>
-      <tbody>${body || `<tr><td colspan="${POSITIONS.length + 2}">Nobody has been on court yet.</td></tr>`}</tbody>
+      <thead><tr><th scope="col">Player</th>${POSITIONS.map(pos => `<th scope="col">${pos}</th>`).join('')}<th scope="col">${avg ? 'Total' : 'Total mins'}</th>${avg ? '<th scope="col" class="avail-h">Avg/<br>game<br><span>avail.</span></th>' : ''}</tr></thead>
+      <tbody>${body || `<tr><td colspan="${POSITIONS.length + (avg ? 3 : 2)}">Nobody has been on court yet.</td></tr>`}</tbody>
     </table></div>`;
 }
 
@@ -4982,7 +4997,7 @@ function renderSummaryTab(g){
   const oppSplit = oppRows.length > 1 && oppRows.some(k => k !== 'Team');
   const shooting = `<h3 class="subhead">Shooting</h3>
     <div class="fair-wrap"><table class="fair stats-table">
-      <thead><tr><th scope="col">Shooter</th><th scope="col">Pos</th><th scope="col">Goals</th>${st.missOn ? '<th scope="col">Accuracy</th>' : ''}</tr></thead>
+      <thead><tr><th scope="col">Shooter</th><th scope="col">Pos</th><th scope="col">Goals</th>${st.missOn ? '<th scope="col">Shooting %</th>' : ''}</tr></thead>
       <tbody>
         ${shooters.map(([id, r]) => `<tr class="${followRow(id)}"><td>${pnameHtml(id)}</td><td>${escapeHtml(Array.from(shooterPos[id] || []).join(', '))}</td>
           <td>${st.missOn ? r.goal + '/' + (r.goal + r.miss) : r.goal}</td>${st.missOn ? `<td>${pctText(r.goal, r.goal + r.miss)}</td>` : ''}</tr>`).join('')}
@@ -4992,7 +5007,7 @@ function renderSummaryTab(g){
         <tr class="team-total opp"><td>${escapeHtml(teamLabel(g, 'them'))}</td><td>${oppSplit ? 'Total' : ''}</td><td>${st.oppMiss ? st.them + '/' + (st.them + st.oppMiss) : st.them}</td>${st.missOn ? `<td>${st.oppMiss ? pctText(st.them, st.them + st.oppMiss) : '·'}</td>` : ''}</tr>
       </tbody>
     </table></div>
-    `;
+    ${missNoteHtml(g, st)}`;
 
   const canAdjust = over && isManager() && !isPractice(g);
   const court = timeOnCourtHtml(g, st)
@@ -5021,6 +5036,17 @@ function renderSummaryTab(g){
    time is deliberately left out of what's shared. The picture is made in
    advance (while the Game stats tab is open), because iPhones only allow
    sharing straight after a tap. */
+// No misses recorded in a game that tracks them: say why there's no
+// Shooting %, and let a Coach/Manager confirm every shot really went in.
+function missNoteHtml(g, st){
+  if (isPractice(g)) return '';
+  if (g.noMisses && tracksMiss(g) && !CUR.events.some(e => !e.undone && (e.type === 'miss' || e.type === 'oppMiss')))
+    return `<p class="hint">Confirmed: every shot went in this game.${isManager() ? ' <button class="btn ghost small" data-action="no-misses" data-value="0">Undo</button>' : ''}</p>`;
+  if (!st.missUnrecorded || !(st.us + st.them)) return '';
+  return `<div class="panel miss-note"><p style="margin:0 0 0.4rem"><b>No misses were recorded</b>, so Shooting % isn't shown for this game and it isn't counted in the season's Shooting %.</p>
+      <p class="hint" style="margin:0">${canScore() && g.status !== 'final' ? 'If there were misses, add them with Add a missed stat at the bottom of the Game tab.' : isManager() ? 'If there were misses, unlock the game on the Game tab, then add them with Add a missed stat.' : 'If there were misses, a Coach/Manager can add them on the Game tab.'}</p>
+      ${isManager() ? '<button class="btn ghost small" data-action="no-misses" data-value="1" style="margin-top:0.5rem">Every shot really went in</button>' : ''}</div>`;
+}
 function summaryShareText(g, st){
   const n = periodCount(g), over = isGameOver(g);
   const lines = [`${teamLabel(g, 'us')} ${st.us} : ${st.them} ${teamLabel(g, 'them')}`];
@@ -5495,7 +5521,7 @@ function renderSeasonStatsTab(){
   // so a player left on the bench shows up with an average of 0.
   const list = Object.values(players).filter(p => p.ms || p.goal + p.miss || p.avail)
     .sort((a, b) => playerName(a.id).localeCompare(playerName(b.id)));
-  // Player, Mins and Goals to start with; "All columns" adds the rest.
+  // Player, Mins, Goals and Shooting % to start with; "All columns" adds the rest.
   // Tap a heading to sort, or a name for that player's page.
   const all = !!UI.statsAllCols;
   const sort = UI.statsSort || { key:'name', dir:1 };
@@ -5508,8 +5534,8 @@ function renderSeasonStatsTab(){
     return (x < y ? -1 : x > y ? 1 : 0) * sort.dir || playerName(a.id).localeCompare(playerName(b.id));
   });
   const th = (key, label) => `<th scope="col" aria-sort="${sort.key === key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sort-btn" data-action="stats-sort" data-key="${key}">${label}${sort.key === key ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
-  const cols = [['mins', 'Mins', p => minsText(p.ms)], ...(all ? [['games', 'Games', p => p.games], ['avg', 'Avg mins', p => p.avail ? wholeMins(p.ms / p.avail) : '·']] : []),
-    ['goals', 'Goals', p => p.goal || '·'], ...(all && missGames ? [['acc', 'Accuracy', p => pctText(p.goalM, p.goalM + p.miss)]] : [])];
+  const cols = [['mins', 'Mins', p => minsText(p.ms)], ...(all ? [['games', 'Games', p => p.games], ['avg', 'Avg mins / game avail.', p => p.avail ? wholeMins(p.ms / p.avail) : '·']] : []),
+    ['goals', 'Goals', p => p.goal || '·'], ...(missGames ? [['acc', 'Shooting %', p => pctText(p.goalM, p.goalM + p.miss)]] : [])];
   const playerTable = `<h3 class="subhead">Players</h3>
     <div class="fair-wrap"><table class="fair stats-table players-table">
       <thead><tr>${th('name', 'Player')}${cols.map(([k, l]) => th(k, l)).join('')}</tr></thead>
@@ -5517,13 +5543,14 @@ function renderSeasonStatsTab(){
     </table></div>
     <div class="table-foot"><button class="btn ghost small" data-action="stats-cols" aria-pressed="${all}">${all ? 'Fewer columns' : 'All columns'}</button>
       <span class="hint">Tap a name for that player's games and positions.</span></div>
-    ${all ? `<p class="hint">Games counts games where they got on court. Avg mins divides their court time by the games they were available for, so games they missed don't pull it down, but games on the bench do.${missGames && missGames < finished.length ? ' Accuracy only counts games where misses were tracked.' : ''}</p>` : ''}`;
+    ${all ? `<p class="hint">Games counts games where they got on court. Avg mins divides their court time by the games they were available for, so games they missed don't pull it down, but games on the bench do.</p>` : ''}
+    ${missGames && missGames < finished.length ? '<p class="hint">Shooting % only counts games where misses were tracked.</p>' : ''}`;
 
   // The full position grid is for the people planning lineups. Everyone
   // can see one player's positions on their page.
   const court = isStaff() ? `<h3 class="subhead">Court time by position</h3>
-    ${courtTimeTable(list, minsText)}
-    <p class="hint">Total minutes in each position this season. Darker means more.</p>` : '';
+    ${courtTimeTable(list, minsText, null, { avg:true })}
+    <p class="hint">Total minutes in each position this season. Darker means more. Avg/game avail. is minutes per game they were available for (games on the bench count, games they missed don't).</p>` : '';
 
   // Extra stats tracked in any game this season. Each counts only the games
   // that tracked it.
@@ -8186,6 +8213,14 @@ document.addEventListener('click', async (e) => {
       if (!isArmed('end-period')) return arm('end-period');
       disarm('end-period');
       const g = findGame(UI.gameId); if (g) await endPeriod(g);
+    } else if (a === 'no-misses'){
+      const g = findGame(UI.gameId);
+      if (g && isManager()){
+        const on = btn.dataset.value === '1';
+        const after = { ...g, noMisses:on };
+        await updateDoc(gameRef(g.id), { noMisses:on ? true : DELETE_FIELD, summary:gameSummary(after, CUR.events) });
+        toast(on ? 'Shooting % now counts this game.' : 'Undone.');
+      }
     } else if (a === 'undo-start'){
       if (!isArmed('undo-start')) return arm('undo-start');
       disarm('undo-start');
