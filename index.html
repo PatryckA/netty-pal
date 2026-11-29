@@ -2965,7 +2965,7 @@ function gameFormHtml(prefix, g, formName, submitLabel){
 
 /* ---- Game screen ---- */
 function renderGame(){
-  const back = `<button class="back-link" data-action="back-to-games">‹ ${CUR.team ? escapeHtml(CUR.team.name) : 'Games'}</button>`;
+  const back = `<button class="back-link" data-action="back-to-games">‹ All games</button>`;
   if (CUR.gamesError) return back + gamesErrorHtml();
   if (!CUR.team || !CUR.season || !CUR.loaded.members || !CUR.loaded.games || !CUR.loaded.players)
     return back + '<div class="loading-state">Loading…</div>';
