@@ -2965,7 +2965,7 @@ function gameFormHtml(prefix, g, formName, submitLabel){
 
 /* ---- Game screen ---- */
 function renderGame(){
-  const back = `<button class="back-link" data-action="back-to-games">‹ ${CUR.team ? escapeHtml(CUR.team.name) : 'Games'}</button>`;
+  const back = `<button class="back-link" data-action="back-to-games">‹ All games</button>`;
   if (CUR.gamesError) return back + gamesErrorHtml();
   if (!CUR.team || !CUR.season || !CUR.loaded.members || !CUR.loaded.games || !CUR.loaded.players)
     return back + '<div class="loading-state">Loading…</div>';
@@ -6039,7 +6039,71 @@ function saveNav(){
   const practice = UI.gameId === PRACTICE_ID;
   try { localStorage.setItem('nettyPalNav', JSON.stringify({ view:practice ? 'season' : UI.view, teamId:UI.teamId, seasonId:UI.seasonId,
     tab:practice ? 'games' : UI.tab, gameId:practice ? null : UI.gameId, gameTab:UI.gameTab })); } catch(e){}
+  syncHistory();
 }
+
+/* ---- The phone's back button / back swipe ----
+   Each page (home, a team, a game) is a step in the browser history, so
+   Back goes to the previous page instead of closing the app. Switching tabs
+   just updates the current step. An open pop-up closes first. */
+let navFromHistory = false;
+const navKeys = [];   // the page key of each history step this session (by idx)
+function navKey(n){ return [n.view, n.view === 'home' ? '' : n.teamId, n.view === 'home' ? '' : n.seasonId, n.view === 'game' ? n.gameId : ''].join('|'); }
+function syncHistory(){
+  const n = { view:UI.view, teamId:UI.teamId, seasonId:UI.seasonId, tab:UI.tab, gameId:UI.gameId, gameTab:UI.gameTab };
+  const cur = history.state && history.state.nav ? history.state : null;
+  const key = navKey(n);
+  try {
+    if (!cur || navFromHistory || navKey(cur.nav) === key){
+      const idx = cur ? cur.idx : 0;
+      navKeys[idx] = key;
+      history.replaceState({ nav:n, idx }, '');
+    } else if (cur.idx > 0 && navKeys[cur.idx - 1] === key){
+      // Going "up" with an on-screen link (e.g. All games): step back rather
+      // than add a step, so Back afterwards doesn't return to where we were.
+      history.back();
+    } else {
+      const idx = cur.idx + 1;
+      navKeys[idx] = key; navKeys.length = idx + 1;
+      history.pushState({ nav:n, idx }, '');
+    }
+  } catch(e){}
+}
+function closeOpenSheet(){
+  const bd = document.querySelector('.sheet-backdrop[data-action]');
+  if (!bd) return false;
+  bd.click();
+  return true;
+}
+window.addEventListener('popstate', (e) => {
+  const st = e.state;
+  // A pop-up is open: close it and stay on this page.
+  if (closeOpenSheet()){
+    try { history.pushState({ nav:{ view:UI.view, teamId:UI.teamId, seasonId:UI.seasonId, tab:UI.tab, gameId:UI.gameId, gameTab:UI.gameTab }, idx:st && st.nav ? st.idx + 1 : 1 }, ''); } catch(err){}
+    return;
+  }
+  if (!USER) return;
+  const n = st && st.nav;
+  navFromHistory = true;
+  try {
+    UI = { ...UI, form:null, pickPos:null, statPos:null, handover:null, subSheet:false, suggest:null, fill:null, rec:null, crewPick:null, lateShot:false, auto:null };
+    if (!n || n.view === 'home'){
+      if (UI.view !== 'home') goHome(); else render();
+    } else if (n.teamId !== UI.teamId || n.seasonId !== UI.seasonId){
+      openSeason(n.teamId, n.seasonId);
+      UI.tab = n.tab || 'games';
+      if (n.view === 'game' && n.gameId) UI = { ...UI, view:'game', gameId:n.gameId, gameTab:n.gameTab || 'lineup' };
+      saveNav(); render();
+    } else if (n.view === 'season'){
+      if (UI.view === 'game') backToGames();
+      UI.tab = n.tab || 'games'; saveNav(); render();
+    } else if (n.view === 'game'){
+      if (UI.gameId !== n.gameId) openGame(n.gameId);
+      if (n.gameTab) UI.gameTab = n.gameTab;
+      saveNav(); render();
+    }
+  } finally { navFromHistory = false; }
+});
 function loadNav(){
   try { return JSON.parse(localStorage.getItem('nettyPalNav') || 'null'); } catch(e){ return null; }
 }
@@ -8795,6 +8859,12 @@ onAuthStateChanged(auth, (user) => {
   if (user) UI.signingIn = false;
   if (!user){ HOME = { loaded:false, items:[] }; UI = { ...UI, view:'home', form:null }; render(); return; }
   const nav = loadNav();
+  // A reload keeps the history steps already there; a fresh start puts Home
+  // underneath, so Back from a restored team or game goes there.
+  const reloaded = !!(history.state && history.state.nav);
+  if (!reloaded) try { history.replaceState({ nav:{ view:'home' }, idx:0 }, ''); navKeys[0] = navKey({ view:'home' }); } catch(e){}
+  if (reloaded) navFromHistory = true;
+  try {
   // An invite link always lands on the home screen, where it can be accepted.
   if (pendingInvite()){
     goHome();
@@ -8810,6 +8880,7 @@ onAuthStateChanged(auth, (user) => {
   } else {
     goHome();
   }
+  } finally { navFromHistory = false; }
 });
 
 // Opened from a sign-in email? Finish signing in.
