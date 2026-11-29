@@ -948,6 +948,7 @@ table.fair{border-collapse:collapse; width:100%; font-size:0.84rem; font-variant
 .fair thead th{border-top:none; font-family:var(--font-display); font-size:0.95rem; font-weight:700;}
 .fair th:first-child,.fair td:first-child{text-align:left; position:sticky; left:0; background:var(--surface); white-space:nowrap; padding-left:0.8rem; font-weight:600;}
 /* Long names (e.g. team names) wrap rather than widen the table. */
+.avail-h span{font-size:0.8rem; font-weight:700;}
 .pos-table th,.pos-table td{padding:0.45rem 0.12rem; font-size:0.85rem;}
 .pos-table th:first-child,.pos-table td:first-child{padding-left:0.5rem; min-width:4.5rem;}
 .pos-table thead th:last-child,.pos-table td:last-child{padding-right:0.4rem;}
@@ -4779,7 +4780,7 @@ function courtTimeTable(rows, fmt, playingIds, opts){
     </tr>`).join('');
   return `<div class="fair-wrap"><table class="fair ${avg ? 'pos-table' : ''}">
       <caption>Times in minutes</caption>
-      <thead><tr><th scope="col">Player</th>${POSITIONS.map(pos => `<th scope="col">${pos}</th>`).join('')}<th scope="col">${avg ? 'Total' : 'Total mins'}</th>${avg ? '<th scope="col">Avg/<br>game</th>' : ''}</tr></thead>
+      <thead><tr><th scope="col">Player</th>${POSITIONS.map(pos => `<th scope="col">${pos}</th>`).join('')}<th scope="col">${avg ? 'Total' : 'Total mins'}</th>${avg ? '<th scope="col" class="avail-h">Avg/<br>game<br><span>avail.</span></th>' : ''}</tr></thead>
       <tbody>${body || `<tr><td colspan="${POSITIONS.length + (avg ? 3 : 2)}">Nobody has been on court yet.</td></tr>`}</tbody>
     </table></div>`;
 }
@@ -5533,7 +5534,7 @@ function renderSeasonStatsTab(){
     return (x < y ? -1 : x > y ? 1 : 0) * sort.dir || playerName(a.id).localeCompare(playerName(b.id));
   });
   const th = (key, label) => `<th scope="col" aria-sort="${sort.key === key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sort-btn" data-action="stats-sort" data-key="${key}">${label}${sort.key === key ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
-  const cols = [['mins', 'Mins', p => minsText(p.ms)], ...(all ? [['games', 'Games', p => p.games], ['avg', 'Avg mins', p => p.avail ? wholeMins(p.ms / p.avail) : '·']] : []),
+  const cols = [['mins', 'Mins', p => minsText(p.ms)], ...(all ? [['games', 'Games', p => p.games], ['avg', 'Avg mins / game avail.', p => p.avail ? wholeMins(p.ms / p.avail) : '·']] : []),
     ['goals', 'Goals', p => p.goal || '·'], ...(missGames ? [['acc', 'Shooting %', p => pctText(p.goalM, p.goalM + p.miss)]] : [])];
   const playerTable = `<h3 class="subhead">Players</h3>
     <div class="fair-wrap"><table class="fair stats-table players-table">
@@ -5549,7 +5550,7 @@ function renderSeasonStatsTab(){
   // can see one player's positions on their page.
   const court = isStaff() ? `<h3 class="subhead">Court time by position</h3>
     ${courtTimeTable(list, minsText, null, { avg:true })}
-    <p class="hint">Total minutes in each position this season. Darker means more. Avg/game is minutes per game they were available for.</p>` : '';
+    <p class="hint">Total minutes in each position this season. Darker means more. Avg/game avail. is minutes per game they were available for (games on the bench count, games they missed don't).</p>` : '';
 
   // Extra stats tracked in any game this season. Each counts only the games
   // that tracked it.
