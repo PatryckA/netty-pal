@@ -309,6 +309,13 @@ Status: agreed with the owner on 2026-09-27. Nothing built yet.
   scorer takes over scoring first (the clock can only be changed by the scorer). No rule
   changes.
 
+### Back button and back swipe (added 2026-11-29)
+- Each page (home, a team, a game) is a step in the browser history, so the phone's Back
+  button or back swipe goes to the previous page instead of closing the app. Switching tabs
+  updates the current step rather than adding one. If a pop-up is open, Back closes it first.
+  The on-screen link (now **‹ All games**) steps back too, so Back afterwards goes home.
+  Opening the app straight into a team or game puts Home underneath.
+
 ### Share score picture: shooters (changed 2026-11-25)
 - Each shooter has their own line (name on the left; goals/shots and % in lined-up
   columns, or just goals when misses aren't tracked), with the team total underneath.
