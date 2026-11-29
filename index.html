@@ -756,6 +756,7 @@ button.cp-mark{cursor:pointer;}
 
 /* Scoring modes and position tiles */
 .mode-row{display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.3rem;}
+.miss-note{margin-top:0.6rem;}
 .time-up-banner{position:sticky; top:0.5rem; z-index:5; margin:0.4rem 0 0.7rem; padding:0.8rem 0.9rem; border-radius:var(--r); background:var(--pop); color:var(--pop-ink); text-align:center; box-shadow:0 4px 14px var(--shadow); animation:tub-pulse 1.2s ease-in-out infinite alternate;}
 .time-up-banner p{margin:0.3rem 0; font-size:0.92rem;}
 .tub-title{font-family:var(--font-display); font-size:1.5rem; font-weight:800; text-transform:uppercase;}
@@ -1456,7 +1457,12 @@ function computeGame(g, events){
   // Extra stats only count if this game tracks them (older games may hold
   // stats from before they were optional). A feed counts while its goal stands.
   const usOn = new Set(usExtras(g)), themOn = new Set(themExtras(g));
-  const missOn = res.missOn = tracksMiss(g);
+  // A game that tracks misses but has none recorded (for either team) most
+  // likely had a scorer who forgot them, so it doesn't claim 100% shooting:
+  // misses count as "not recorded" unless a Coach/Manager confirmed none.
+  const anyMiss = evs.some(e => e.type === 'miss' || e.type === 'oppMiss');
+  const missOn = res.missOn = tracksMiss(g) && (anyMiss || !!g.noMisses);
+  res.missUnrecorded = tracksMiss(g) && !missOn;
   const goals = new Set(evs.filter(e => e.type === 'goal').map(e => e.id));
   res.oppStats = {};
   for (let p = 1; p <= n; p++){
@@ -4103,6 +4109,7 @@ function renderLiveTab(g){
     }
     if (canFix) body += `<div class="panel">
         <p style="margin:0 0 0.6rem">Check the timeline below and fix any mistakes, then finalise to lock the game.</p>
+        ${st.missUnrecorded && !isPractice(g) ? '<p class="hint" style="margin:0 0 0.6rem"><b>No misses were recorded.</b> If there were any, add them with Add a missed stat below, so Shooting % is right.</p>' : ''}
         <button class="btn go" data-action="finalise-game" ${UI.busy ? 'disabled' : ''}>Finalise game</button>
       </div>`;
     if (canRedo(g)) body += `<div class="panel"><p style="margin:0 0 0.5rem">Nobody scored properly? Re-enter the goals and who played where from memory.</p>
@@ -4982,7 +4989,7 @@ function renderSummaryTab(g){
   const oppSplit = oppRows.length > 1 && oppRows.some(k => k !== 'Team');
   const shooting = `<h3 class="subhead">Shooting</h3>
     <div class="fair-wrap"><table class="fair stats-table">
-      <thead><tr><th scope="col">Shooter</th><th scope="col">Pos</th><th scope="col">Goals</th>${st.missOn ? '<th scope="col">Accuracy</th>' : ''}</tr></thead>
+      <thead><tr><th scope="col">Shooter</th><th scope="col">Pos</th><th scope="col">Goals</th>${st.missOn ? '<th scope="col">Shooting %</th>' : ''}</tr></thead>
       <tbody>
         ${shooters.map(([id, r]) => `<tr class="${followRow(id)}"><td>${pnameHtml(id)}</td><td>${escapeHtml(Array.from(shooterPos[id] || []).join(', '))}</td>
           <td>${st.missOn ? r.goal + '/' + (r.goal + r.miss) : r.goal}</td>${st.missOn ? `<td>${pctText(r.goal, r.goal + r.miss)}</td>` : ''}</tr>`).join('')}
@@ -4992,7 +4999,7 @@ function renderSummaryTab(g){
         <tr class="team-total opp"><td>${escapeHtml(teamLabel(g, 'them'))}</td><td>${oppSplit ? 'Total' : ''}</td><td>${st.oppMiss ? st.them + '/' + (st.them + st.oppMiss) : st.them}</td>${st.missOn ? `<td>${st.oppMiss ? pctText(st.them, st.them + st.oppMiss) : '·'}</td>` : ''}</tr>
       </tbody>
     </table></div>
-    `;
+    ${missNoteHtml(g, st)}`;
 
   const canAdjust = over && isManager() && !isPractice(g);
   const court = timeOnCourtHtml(g, st)
@@ -5021,6 +5028,17 @@ function renderSummaryTab(g){
    time is deliberately left out of what's shared. The picture is made in
    advance (while the Game stats tab is open), because iPhones only allow
    sharing straight after a tap. */
+// No misses recorded in a game that tracks them: say why there's no
+// Shooting %, and let a Coach/Manager confirm every shot really went in.
+function missNoteHtml(g, st){
+  if (isPractice(g)) return '';
+  if (g.noMisses && tracksMiss(g) && !CUR.events.some(e => !e.undone && (e.type === 'miss' || e.type === 'oppMiss')))
+    return `<p class="hint">Confirmed: every shot went in this game.${isManager() ? ' <button class="btn ghost small" data-action="no-misses" data-value="0">Undo</button>' : ''}</p>`;
+  if (!st.missUnrecorded || !(st.us + st.them)) return '';
+  return `<div class="panel miss-note"><p style="margin:0 0 0.4rem"><b>No misses were recorded</b>, so Shooting % isn't shown for this game and it isn't counted in the season's Shooting %.</p>
+      <p class="hint" style="margin:0">${canScore() && g.status !== 'final' ? 'If there were misses, add them with Add a missed stat at the bottom of the Game tab.' : isManager() ? 'If there were misses, unlock the game on the Game tab, then add them with Add a missed stat.' : 'If there were misses, a Coach/Manager can add them on the Game tab.'}</p>
+      ${isManager() ? '<button class="btn ghost small" data-action="no-misses" data-value="1" style="margin-top:0.5rem">Every shot really went in</button>' : ''}</div>`;
+}
 function summaryShareText(g, st){
   const n = periodCount(g), over = isGameOver(g);
   const lines = [`${teamLabel(g, 'us')} ${st.us} : ${st.them} ${teamLabel(g, 'them')}`];
@@ -8187,6 +8205,14 @@ document.addEventListener('click', async (e) => {
       if (!isArmed('end-period')) return arm('end-period');
       disarm('end-period');
       const g = findGame(UI.gameId); if (g) await endPeriod(g);
+    } else if (a === 'no-misses'){
+      const g = findGame(UI.gameId);
+      if (g && isManager()){
+        const on = btn.dataset.value === '1';
+        const after = { ...g, noMisses:on };
+        await updateDoc(gameRef(g.id), { noMisses:on ? true : DELETE_FIELD, summary:gameSummary(after, CUR.events) });
+        toast(on ? 'Shooting % now counts this game.' : 'Undone.');
+      }
     } else if (a === 'undo-start'){
       if (!isArmed('undo-start')) return arm('undo-start');
       disarm('undo-start');
