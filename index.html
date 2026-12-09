@@ -419,6 +419,10 @@ form:has(#aw-on:not(:checked)) .award-names{display:none;}
 .grid-cell:hover,.grid-cell:focus-visible{background:var(--surface-2);}
 .grid-cell{-webkit-touch-callout:none; -webkit-user-select:none; user-select:none;}
 .grid-name{-webkit-touch-callout:none; -webkit-user-select:none; user-select:none;}
+th.qhead{cursor:grab; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:pan-y;}
+th.q-lifted{background:var(--accent-bg); box-shadow:inset 0 0 0 2px var(--pop);}
+th.q-ok{box-shadow:inset 0 -3px 0 var(--line);}
+th.q-drop{background:var(--pop); color:var(--pop-ink);}
 tr.row-lifted{background:var(--accent-bg); outline:2px solid var(--pop);}
 tr.row-drop td{box-shadow:inset 0 3px 0 var(--pop);}
 .grid-cell.lifted{background:var(--accent-bg); box-shadow:0 0 0 2px var(--pop); transform:scale(1.12); transition:transform 0.1s;}
@@ -3423,7 +3427,12 @@ function gameGridHtml(g, opts){
     ? `<button class="sort-btn" data-action="period" data-period="${p}" aria-pressed="${opts.current === p}">${escapeHtml(periodName(g, p))}</button>`
     : escapeHtml(periodName(g, p));
   return `<div class="fair-wrap"><table class="fair auto-table" data-order="${escapeHtml(opts.ids.join(','))}">
-      <thead><tr><th scope="col">Player</th>${qs.map(p => `<th scope="col" class="${opts.current === p ? 'cur' : ''}">${head(p)}</th>`).join('')}<th scope="col">${g.format === 'halves' ? 'Halves' : 'Qtrs'}</th>${opts.avg ? '<th scope="col">Avg mins after</th>' : ''}</tr></thead>
+      <thead><tr><th scope="col">Player</th>${qs.map(p => {
+        // Quarters that can still change: press and hold the heading, then
+        // drag it onto another quarter's heading to swap their lineups.
+        const movable = opts.drag || (opts.tap && opts.tap(p));
+        return `<th scope="col" class="${opts.current === p ? 'cur' : ''} ${movable ? 'qhead' : ''}" ${movable ? `data-qhead="${p}" ${opts.drag ? 'data-preview="1"' : ''} aria-label="${escapeHtml(periodName(g, p))}. Press and hold, then drag onto another ${escapeHtml(periodNoun(g))} to swap their lineups"` : ''}>${head(p)}</th>`;
+      }).join('')}<th scope="col">${g.format === 'halves' ? 'Halves' : 'Qtrs'}</th>${opts.avg ? '<th scope="col">Avg mins after</th>' : ''}</tr></thead>
       <tbody>${rows || `<tr><td colspan="${qs.length + 3}">No players are marked as playing.</td></tr>`}${emptyRow}</tbody></table></div>`;
 }
 
@@ -3747,7 +3756,7 @@ function renderLineupTab(g){
       tap:k => editable && !periodStarted(g, k),
       avg:isStaff() && !isPractice(g) ? { ...seasonCourtTotals(g.id), pm:periodMs(g), thisMs:gameMsFn(g) } : null })}
     ${!isGameOver(g) && !periodStarted(g, periodCount(g)) ? planNoteHtml(g) : ''}
-    <p class="hint">Tap a name for their preferred positions, or press and hold it and drag to change the order (just on this phone).${editable && g.status !== 'final' ? ' Tap a player\'s spot for suggestions or to pick any spot, tap an empty spot to choose who plays there, or press and hold it and drag onto another spot in the same ' + escapeHtml(periodNoun(g)) + ' to swap (bench spots too).' : ''} Grey bibs aren't one of the player's preferred positions.${isStaff() && !isPractice(g) ? ' "Avg mins after" is season minutes per game available, counting this game' + (scheduled ? ' as planned.' : isGameOver(g) ? '.' : ' (played so far, plus what\'s planned).') : ''}</p>
+    <p class="hint">Tap a name for their preferred positions, or press and hold it and drag to change the order (just on this phone).${editable && g.status !== 'final' ? ' Press and hold a ' + escapeHtml(periodNoun(g)) + ' heading and drag it onto another to swap their lineups.' : ''}${editable && g.status !== 'final' ? ' Tap a player\'s spot for suggestions or to pick any spot, tap an empty spot to choose who plays there, or press and hold it and drag onto another spot in the same ' + escapeHtml(periodNoun(g)) + ' to swap (bench spots too).' : ''} Grey bibs aren't one of the player's preferred positions.${isStaff() && !isPractice(g) ? ' "Avg mins after" is season minutes per game available, counting this game' + (scheduled ? ' as planned.' : isGameOver(g) ? '.' : ' (played so far, plus what\'s planned).') : ''}</p>
     ${UI.suggest ? suggestSheetHtml(g) : ''}
     ${UI.fill ? fillSheetHtml(g) : ''}
     ${UI.auto && autoBtn ? autoSheetHtml(g) : ''}`;
@@ -8555,6 +8564,78 @@ document.addEventListener('pointerup', (e) => {
 document.addEventListener('pointercancel', () => endGridDrag());
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('.grid-cell, .grid-name')) e.preventDefault(); });
 
+/* ---- Drag a quarter heading onto another to swap their lineups ---- */
+let qdrag = null;
+function qDropTarget(x, y){
+  const el = document.elementFromPoint(x, y);
+  const th = el && el.closest('th[data-qhead]');
+  return th && qdrag && th.closest('table') === qdrag.table && th !== qdrag.th ? th : null;
+}
+function endQDrag(){
+  if (!qdrag) return;
+  clearTimeout(qdrag.timer);
+  if (qdrag.ghost) qdrag.ghost.remove();
+  if (qdrag.th) qdrag.th.classList.remove('q-lifted');
+  document.querySelectorAll('th.q-drop, th.q-ok').forEach(t => t.classList.remove('q-drop', 'q-ok'));
+  document.body.classList.remove('dragging');
+  qdrag = null;
+}
+function liftQ(){
+  if (!qdrag) return;
+  qdrag.picked = true;
+  qdrag.th.classList.add('q-lifted');
+  qdrag.table.querySelectorAll('th[data-qhead]').forEach(t => { if (t !== qdrag.th) t.classList.add('q-ok'); });
+  if (navigator.vibrate) try { navigator.vibrate(20); } catch(err){}
+}
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  const th = e.target.closest('th[data-qhead]');
+  if (!th) return;
+  qdrag = { id:e.pointerId, x:e.clientX, y:e.clientY, th, table:th.closest('table'), k:parseInt(th.dataset.qhead, 10),
+    preview:!!th.dataset.preview, mouse:e.pointerType === 'mouse', picked:false, moved:false, ghost:null, timer:null };
+  if (!qdrag.mouse) qdrag.timer = setTimeout(liftQ, 300);
+});
+document.addEventListener('pointermove', (e) => {
+  if (!qdrag || e.pointerId !== qdrag.id) return;
+  const far = Math.hypot(e.clientX - qdrag.x, e.clientY - qdrag.y) > 8;
+  if (!qdrag.picked){
+    if (!far) return;
+    if (!qdrag.mouse){ endQDrag(); return; }
+    liftQ();
+  }
+  if (far) qdrag.moved = true;
+  if (!qdrag.moved) return;
+  e.preventDefault();
+  if (!qdrag.ghost){
+    const g = findGame(UI.gameId);
+    qdrag.ghost = document.createElement('div');
+    qdrag.ghost.className = 'drag-ghost';
+    qdrag.ghost.textContent = g ? periodName(g, qdrag.k) : 'Q' + qdrag.k;
+    document.body.appendChild(qdrag.ghost);
+    document.body.classList.add('dragging');
+  }
+  qdrag.ghost.style.left = e.clientX + 'px';
+  qdrag.ghost.style.top = e.clientY + 'px';
+  document.querySelectorAll('th.q-drop').forEach(t => t.classList.remove('q-drop'));
+  const t = qDropTarget(e.clientX, e.clientY);
+  if (t) t.classList.add('q-drop');
+}, { passive:false });
+document.addEventListener('touchmove', (e) => { if (qdrag && qdrag.picked) e.preventDefault(); }, { passive:false });
+document.addEventListener('pointerup', (e) => {
+  if (!qdrag || e.pointerId !== qdrag.id) return;
+  const d = qdrag;
+  const t = d.picked && d.moved ? qDropTarget(e.clientX, e.clientY) : null;
+  endQDrag();
+  if (!d.moved) return;
+  swallowNextClick();
+  if (!t) return;
+  const b = parseInt(t.dataset.qhead, 10);
+  if (d.preview) swapPreviewQuarters(d.k, b);
+  else swapQuarters(d.k, b).catch(fail);
+});
+document.addEventListener('pointercancel', () => endQDrag());
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('th[data-qhead]')) e.preventDefault(); });
+
 /* ---- Drag rows to reorder the Whole game table ----
    Press and hold a player's name until the row lifts, then drag it up or
    down. The order is kept on this phone (see lineupOrder). */
@@ -8638,6 +8719,31 @@ function swapInPreview(k, a, b){
   if (!pa && !pb) return;
   if (pa) L[pa] = b;
   if (pb) L[pb] = a;
+  UI.auto.plan = plan;
+  render();
+}
+// Swap two whole quarters' lineups. Every quarter still to play is saved with
+// its own lineup, so ones that were following another keep what they had.
+async function swapQuarters(a, b){
+  const g = findGame(UI.gameId);
+  if (!g || !canEditGames() || a === b || periodStarted(g, a) || periodStarted(g, b)) return;
+  const n = periodCount(g);
+  const lineups = Array.from({ length:n }, (_, i) => ({ ...lineupFor(g, i + 1) }));
+  [lineups[a - 1], lineups[b - 1]] = [lineups[b - 1], lineups[a - 1]];
+  const upd = {};
+  for (let p = 1; p <= n; p++) if (!periodStarted(g, p)) upd[`plan.${p}`] = lineups[p - 1];
+  if (!Array.isArray(g.available)) upd.available = availableIds(g);
+  await updateDoc(gameRef(g.id), upd);
+  toast(`${periodName(g, a)} and ${periodName(g, b)} lineups swapped.`);
+}
+function swapPreviewQuarters(a, b){
+  const g = findGame(UI.gameId);
+  if (!g || !UI.auto || a === b) return;
+  const hasPlan = Array.from({ length:periodCount(g) }, (_, i) => i + 1).some(p => ownPlan(g, p) && isPeriodPlanned(g, p));
+  const base = UI.auto.plan || autoPlan(g, { mode:UI.auto.mode, keep:hasPlan && UI.auto.keep, seed:UI.auto.seed, alt:UI.auto.alt }).plan;
+  if (!base) return;
+  const plan = JSON.parse(JSON.stringify(base));
+  [plan[a], plan[b]] = [plan[b] || {}, plan[a] || {}];
   UI.auto.plan = plan;
   render();
 }

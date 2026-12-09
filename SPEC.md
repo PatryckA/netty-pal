@@ -395,6 +395,13 @@ Status: agreed with the owner on 2026-09-27. Nothing built yet.
 - Stored on the game as `statCrew { uid: { name, stats:[keys] } }`. **Rules change:** Scorers
   may now update `statCrew` (firestore.rules must be published).
 
+### Swap whole quarters (added 2026-12-09)
+- In the Whole game table (Lineup tab and Fill lineup preview), press and hold a quarter
+  heading (Q1...) and drag it onto another quarter's heading to swap the two quarters'
+  lineups. Only quarters that haven't started can be moved, by those who can edit lineups.
+  On the Lineup tab every quarter still to play is saved with its own lineup, so ones that
+  were following another keep what they had. No rule changes.
+
 ### Player order in lineups (added 2026-11-06)
 - The Whole game table (Lineup tab and Fill lineup preview) and the bench under the court list
   players by 1st preferred position in court order (GS, GA, WA, C, WD, GD, GK), then 2nd and
